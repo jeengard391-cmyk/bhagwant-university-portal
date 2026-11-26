@@ -140,6 +140,7 @@ def init_db():
             enrollment_no TEXT NOT NULL,
             student_name TEXT NOT NULL,
             father_name TEXT NOT NULL,
+            birth_date TEXT NOT NULL DEFAULT '',
             program TEXT NOT NULL,
             semester TEXT NOT NULL,
             session TEXT NOT NULL,
@@ -150,6 +151,13 @@ def init_db():
         )
         """
     )
+
+    if IS_POSTGRES:
+        cur.execute("ALTER TABLE student_results ADD COLUMN IF NOT EXISTS birth_date TEXT NOT NULL DEFAULT ''")
+    else:
+        cols = [r["name"] for r in cur.execute("PRAGMA table_info(student_results)").fetchall()]
+        if "birth_date" not in cols:
+            cur.execute("ALTER TABLE student_results ADD COLUMN birth_date TEXT NOT NULL DEFAULT ''")
 
     cur.execute(
         """
@@ -175,76 +183,7 @@ def init_db():
         """
     )
 
-    # Seed sample results if empty
-    cur.execute("SELECT COUNT(*) AS cnt FROM student_results")
-    if cur.fetchone()["cnt"] == 0:
-        sample_results = [
-            (
-                "BU2024001",
-                "BU/AJM/2024/1042",
-                "Aarav Sharma",
-                "Rajesh Sharma",
-                "B.Tech Computer Science & Engineering",
-                "Semester IV",
-                "May 2026",
-                8.74,
-                8.52,
-                "PASS",
-                json.dumps([
-                    {"code": "BCS-401", "name": "Design & Analysis of Algorithms", "max": 100, "obt": 88, "grade": "A+"},
-                    {"code": "BCS-402", "name": "Operating Systems", "max": 100, "obt": 84, "grade": "A"},
-                    {"code": "BCS-403", "name": "Database Management Systems", "max": 100, "obt": 91, "grade": "O"},
-                    {"code": "BCS-404", "name": "Computer Architecture", "max": 100, "obt": 79, "grade": "B+"},
-                    {"code": "BCS-405", "name": "Software Engineering Lab", "max": 100, "obt": 92, "grade": "O"},
-                ]),
-            ),
-            (
-                "BU2024002",
-                "BU/AJM/2024/1189",
-                "Anjali Verma",
-                "Mahendra Verma",
-                "Master of Business Administration (MBA)",
-                "Semester II",
-                "May 2026",
-                8.95,
-                8.80,
-                "PASS",
-                json.dumps([
-                    {"code": "MBA-201", "name": "Financial Management", "max": 100, "obt": 89, "grade": "A+"},
-                    {"code": "MBA-202", "name": "Marketing Strategy", "max": 100, "obt": 92, "grade": "O"},
-                    {"code": "MBA-203", "name": "Human Resource Management", "max": 100, "obt": 86, "grade": "A+"},
-                    {"code": "MBA-204", "name": "Operations & Supply Chain", "max": 100, "obt": 84, "grade": "A"},
-                    {"code": "MBA-205", "name": "Business Research Methods", "max": 100, "obt": 90, "grade": "O"},
-                ]),
-            ),
-            (
-                "BU2024003",
-                "BU/AJM/2024/1305",
-                "Rohit Meena",
-                "Suresh Meena",
-                "Diploma in Mechanical Engineering",
-                "Semester VI",
-                "May 2026",
-                8.12,
-                7.95,
-                "PASS",
-                json.dumps([
-                    {"code": "DME-601", "name": "Machine Design", "max": 100, "obt": 80, "grade": "A"},
-                    {"code": "DME-602", "name": "CAD / CAM Manufacturing", "max": 100, "obt": 85, "grade": "A+"},
-                    {"code": "DME-603", "name": "Industrial Engineering", "max": 100, "obt": 76, "grade": "B+"},
-                    {"code": "DME-604", "name": "Thermal Engineering II", "max": 100, "obt": 78, "grade": "B+"},
-                    {"code": "DME-605", "name": "Major Project & Viva", "max": 100, "obt": 90, "grade": "O"},
-                ]),
-            ),
-        ]
-        cur.executemany(
-            """
-            INSERT INTO student_results
-            (roll_number, enrollment_no, student_name, father_name, program, semester, session, sgpa, cgpa, result_status, subjects_json)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            sample_results,
-        )
+    # Results table starts empty; Admin publishes Roll Numbers and Birth Dates via Exam Cell portal.
 
     cur.execute("SELECT COUNT(*) AS cnt FROM notices")
     if cur.fetchone()["cnt"] == 0:
@@ -356,19 +295,20 @@ class UniversityHandler(SimpleHTTPRequestHandler):
                     return
                 conn = get_db()
                 rows = conn.execute(
-                    "SELECT roll_number, enrollment_no, student_name, program, semester, session, sgpa, cgpa, result_status FROM student_results ORDER BY roll_number DESC"
+                    "SELECT roll_number, enrollment_no, student_name, birth_date, program, semester, session, sgpa, cgpa, result_status FROM student_results ORDER BY roll_number DESC"
                 ).fetchall()
                 conn.close()
                 return self._send_json(200, {"results": [dict(r) for r in rows]})
 
             roll = (qs.get("roll", [""])[0] or "").strip().upper()
-            if not roll:
-                return self._send_json(400, {"error": "Please enter a valid Roll Number (e.g., BU2024001)."})
+            dob = (qs.get("dob", [""])[0] or "").strip().replace("-", "/")
+            if not roll or not dob:
+                return self._send_json(400, {"error": "Please enter both Roll Number and Birth Date (DD/MM/YYYY)."})
             conn = get_db()
             row = conn.execute("SELECT * FROM student_results WHERE UPPER(roll_number) = ?", (roll,)).fetchone()
             conn.close()
-            if not row:
-                return self._send_json(404, {"error": f"No examination record found for Roll Number '{roll}'."})
+            if not row or (row["birth_date"] and row["birth_date"].strip() != dob):
+                return self._send_json(404, {"error": "No result found matching that Roll Number and Birth Date (DD/MM/YYYY)."})
             data = dict(row)
             data["subjects"] = json.loads(data.pop("subjects_json"))
             return self._send_json(200, {"result": data})
@@ -485,7 +425,7 @@ class UniversityHandler(SimpleHTTPRequestHandler):
             if not records:
                 return self._send_json(400, {"error": "No result records provided."})
 
-            required = ["roll_number", "enrollment_no", "student_name", "father_name", "program", "semester", "session", "sgpa", "cgpa", "result_status"]
+            required = ["roll_number", "enrollment_no", "student_name", "father_name", "birth_date", "program", "semester", "session", "sgpa", "cgpa", "result_status"]
             conn = get_db()
             cur = conn.cursor()
             saved = []
@@ -501,15 +441,17 @@ class UniversityHandler(SimpleHTTPRequestHandler):
                             {"error": f"Record #{idx}: missing fields ({', '.join(missing)}) or subjects list."},
                         )
                     roll = str(rec["roll_number"]).strip().upper()
+                    dob = str(rec["birth_date"]).strip().replace("-", "/")
                     cur.execute(
                         """
                         INSERT INTO student_results
-                        (roll_number, enrollment_no, student_name, father_name, program, semester, session, sgpa, cgpa, result_status, subjects_json)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        (roll_number, enrollment_no, student_name, father_name, birth_date, program, semester, session, sgpa, cgpa, result_status, subjects_json)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ON CONFLICT(roll_number) DO UPDATE SET
                             enrollment_no=excluded.enrollment_no,
                             student_name=excluded.student_name,
                             father_name=excluded.father_name,
+                            birth_date=excluded.birth_date,
                             program=excluded.program,
                             semester=excluded.semester,
                             session=excluded.session,
@@ -523,6 +465,7 @@ class UniversityHandler(SimpleHTTPRequestHandler):
                             str(rec["enrollment_no"]).strip(),
                             str(rec["student_name"]).strip(),
                             str(rec["father_name"]).strip(),
+                            dob,
                             str(rec["program"]).strip(),
                             str(rec["semester"]).strip(),
                             str(rec["session"]).strip(),

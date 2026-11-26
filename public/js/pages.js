@@ -436,22 +436,25 @@ export function renderAdmissionPage(preCourse = "", preCat = "", subMode = "") {
 
 export function renderResultsPage() {
   return `
-    ${pageBanner("Student Examination Results", "Check semester results, SGPA/CGPA, and download provisional marksheets through the Bhagwant University Examination Cell.", "Exam Results")}
+    ${pageBanner("Student Examination Results", "Enter your University Roll Number and Date of Birth (DD/MM/YYYY) to view and print your provisional marksheet.", "Exam Results")}
     <section class="section">
       <div class="container">
-        <div class="card-panel" style="max-width:860px;margin:0 auto;">
-          <h2 style="margin-top:0;">JP Student Result Lookup</h2>
-          <p>Enter your University Roll Number below. Try sample roll numbers:
-            <button type="button" class="filter-pill demo-roll-btn" data-roll="BU2024001">BU2024001</button>
-            <button type="button" class="filter-pill demo-roll-btn" data-roll="BU2024002">BU2024002</button>
-            <button type="button" class="filter-pill demo-roll-btn" data-roll="BU2024003">BU2024003</button>
-          </p>
-          <form id="result-lookup-form" style="display:flex;gap:12px;flex-wrap:wrap;margin-top:14px;">
-            <input id="result-roll-input" class="search-input" style="flex:1;" placeholder="Enter Roll Number (e.g. BU2024001)" required />
-            <button type="submit" class="btn btn-gold">View Result</button>
+        <div class="search-result-card">
+          <div class="search-result-pill">SEARCH RESULT</div>
+          <form id="result-lookup-form">
+            <div class="search-result-field">
+              <label for="result-roll-input" class="search-result-label">ROLL NUMBER</label>
+              <input id="result-roll-input" class="search-result-input" placeholder="Enter your roll number" required />
+            </div>
+            <div class="search-result-field">
+              <label for="result-dob-input" class="search-result-label">BIRTH DATE</label>
+              <input id="result-dob-input" class="search-result-input" placeholder="DD/MM/YYYY" required />
+            </div>
+            <button type="submit" class="search-result-submit">Search</button>
           </form>
-          <div id="result-output" style="margin-top:24px;"></div>
         </div>
+
+        <div id="result-output" style="max-width:860px;margin:20px auto 0;"></div>
       </div>
     </section>
   `;
@@ -504,7 +507,11 @@ export function renderUploadResultPage() {
               <label for="res-father">Father's Name *</label>
               <input id="res-father" name="father_name" required placeholder="e.g. Suresh Verma" />
             </div>
-            <div class="form-group full">
+            <div class="form-group">
+              <label for="res-dob">Birth Date (DD/MM/YYYY) *</label>
+              <input id="res-dob" name="birth_date" required placeholder="e.g. 15/08/2004" />
+            </div>
+            <div class="form-group">
               <label for="res-program">Program / Course *</label>
               <select id="res-program" name="program" required>
                 ${PROGRAMS.map((p) => `<option value="${esc(p.name)}">${esc(p.name)}</option>`).join("")}
@@ -554,7 +561,7 @@ export function renderUploadResultPage() {
           <div class="card-panel" style="background:var(--bg-light);">
             <h3 style="margin-top:0;">2. Bulk Upload via CSV (Excel)</h3>
             <p style="font-size:13.5px;">Upload multiple student results at once using a CSV file. Columns:<br/>
-              <code>roll_number,enrollment_no,student_name,father_name,program,semester,session,sgpa,cgpa,result_status,subject_code,subject_name,max,obt,grade</code>
+              <code>roll_number,enrollment_no,student_name,father_name,birth_date,program,semester,session,sgpa,cgpa,result_status,subject_code,subject_name,max,obt,grade</code>
             </p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">
               <button type="button" id="download-sample-csv" class="btn btn-outline-navy btn-sm">Download Sample CSV</button>

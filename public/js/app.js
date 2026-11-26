@@ -223,14 +223,15 @@ function bindAdmissionEvents() {
   });
 }
 
-function bindResultsEvents(initialRoll = "") {
+function bindResultsEvents(initialRoll = "", initialDob = "") {
   const form = document.getElementById("result-lookup-form");
-  const input = document.getElementById("result-roll-input");
+  const rollInput = document.getElementById("result-roll-input");
+  const dobInput = document.getElementById("result-dob-input");
   const output = document.getElementById("result-output");
 
-  const lookup = async (roll) => {
+  const lookup = async (roll, dob) => {
     try {
-      const data = await fetchJson(`/api/results?roll=${encodeURIComponent(roll)}`);
+      const data = await fetchJson(`/api/results?roll=${encodeURIComponent(roll)}&dob=${encodeURIComponent(dob)}`);
       const r = data.result;
       output.innerHTML = `
         <div style="border:2px solid var(--navy);border-radius:4px;padding:20px;background:#fff;">
@@ -246,6 +247,7 @@ function bindResultsEvents(initialRoll = "") {
             <div><strong>Father's Name:</strong> ${esc(r.father_name)}</div>
             <div><strong>Roll Number:</strong> ${esc(r.roll_number)}</div>
             <div><strong>Enrollment No:</strong> ${esc(r.enrollment_no)}</div>
+            <div><strong>Birth Date:</strong> ${esc(r.birth_date || dob)}</div>
           </div>
           <table class="data-table">
             <thead><tr><th>Code</th><th>Subject Name</th><th>Max</th><th>Obtained</th><th>Grade</th></tr></thead>
@@ -271,19 +273,13 @@ function bindResultsEvents(initialRoll = "") {
 
   form?.addEventListener("submit", (e) => {
     e.preventDefault();
-    lookup(input.value);
+    lookup(rollInput.value, dobInput.value);
   });
 
-  document.querySelectorAll(".demo-roll-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      input.value = btn.dataset.roll;
-      lookup(btn.dataset.roll);
-    });
-  });
-
-  if (initialRoll && input) {
-    input.value = initialRoll;
-    lookup(initialRoll);
+  if (initialRoll && initialDob && rollInput && dobInput) {
+    rollInput.value = initialRoll;
+    dobInput.value = initialDob;
+    lookup(initialRoll, initialDob);
   }
 }
 
@@ -338,7 +334,7 @@ function bindUploadResultEvents() {
                 <td>${esc(r.sgpa)}</td>
                 <td><span class="status-pill status-pass">${esc(r.result_status)}</span></td>
                 <td style="display:flex;gap:6px;">
-                  <a href="#/students/results?roll=${encodeURIComponent(r.roll_number)}" class="btn btn-outline-navy btn-sm">View</a>
+                  <a href="#/students/results?roll=${encodeURIComponent(r.roll_number)}&dob=${encodeURIComponent(r.birth_date || "")}" class="btn btn-outline-navy btn-sm">View</a>
                   <button type="button" class="filter-pill delete-result-btn" data-roll="${esc(r.roll_number)}" style="color:#991b1b;border-color:#fca5a5;">Del</button>
                 </td>
               </tr>`
@@ -382,10 +378,11 @@ function bindUploadResultEvents() {
         body: JSON.stringify({ ...fd, subjects }),
       });
       const roll = res.roll_numbers[0];
+      const dob = fd.birth_date || "";
       feedback.innerHTML = `
         <div style="padding:14px;background:#dcfce7;color:#14532d;border-radius:4px;">
           <strong>${esc(res.message)}</strong><br/>
-          <a href="#/students/results?roll=${encodeURIComponent(roll)}" style="text-decoration:underline;font-weight:700;">View Marksheet for ${esc(roll)} &rarr;</a>
+          <a href="#/students/results?roll=${encodeURIComponent(roll)}&dob=${encodeURIComponent(dob)}" style="text-decoration:underline;font-weight:700;">View Marksheet for ${esc(roll)} &rarr;</a>
         </div>
       `;
       showToast(`Result published for ${roll}`);
@@ -397,10 +394,10 @@ function bindUploadResultEvents() {
 
   document.getElementById("download-sample-csv")?.addEventListener("click", () => {
     const csv = [
-      "roll_number,enrollment_no,student_name,father_name,program,semester,session,sgpa,cgpa,result_status,subject_code,subject_name,max,obt,grade",
-      "BU2026101,BU/AJM/2026/2101,Kavita Singh,Ramesh Singh,B.Tech Computer Science & Engineering,Semester II,Nov 2026,8.80,8.75,PASS,BCS-201,Data Structures,100,88,A+",
-      "BU2026101,BU/AJM/2026/2101,Kavita Singh,Ramesh Singh,B.Tech Computer Science & Engineering,Semester II,Nov 2026,8.80,8.75,PASS,BCS-202,Discrete Mathematics,100,86,A+",
-      "BU2026102,BU/AJM/2026/2102,Vikram Patel,Mahesh Patel,Master of Business Administration (MBA),Semester II,Nov 2026,8.45,8.30,PASS,MBA-201,Financial Management,100,84,A",
+      "roll_number,enrollment_no,student_name,father_name,birth_date,program,semester,session,sgpa,cgpa,result_status,subject_code,subject_name,max,obt,grade",
+      "BU2026101,BU/AJM/2026/2101,Kavita Singh,Ramesh Singh,12/05/2005,B.Tech Computer Science & Engineering,Semester II,Nov 2026,8.80,8.75,PASS,BCS-201,Data Structures,100,88,A+",
+      "BU2026101,BU/AJM/2026/2101,Kavita Singh,Ramesh Singh,12/05/2005,B.Tech Computer Science & Engineering,Semester II,Nov 2026,8.80,8.75,PASS,BCS-202,Discrete Mathematics,100,86,A+",
+      "BU2026102,BU/AJM/2026/2102,Vikram Patel,Mahesh Patel,19/09/2003,Master of Business Administration (MBA),Semester II,Nov 2026,8.45,8.30,PASS,MBA-201,Financial Management,100,84,A",
     ].join("\n");
     const blob = new Blob([csv], { type: "text/csv" });
     const a = document.createElement("a");
@@ -426,14 +423,15 @@ function bindUploadResultEvents() {
     const grouped = new Map();
     for (let i = 1; i < lines.length; i++) {
       const cols = lines[i].split(",").map((c) => c.trim());
-      if (cols.length < 15) continue;
-      const [roll, enroll, name, father, program, sem, session, sgpa, cgpa, status, subCode, subName, maxM, obtM, grade] = cols;
+      if (cols.length < 16) continue;
+      const [roll, enroll, name, father, dob, program, sem, session, sgpa, cgpa, status, subCode, subName, maxM, obtM, grade] = cols;
       if (!grouped.has(roll)) {
         grouped.set(roll, {
           roll_number: roll,
           enrollment_no: enroll,
           student_name: name,
           father_name: father,
+          birth_date: dob,
           program,
           semester: sem,
           session,
@@ -574,7 +572,7 @@ async function renderApp() {
     bindAdmissionEvents();
   } else if (path === "#/students/results") {
     root.innerHTML = renderResultsPage();
-    bindResultsEvents(params.get("roll") || "");
+    bindResultsEvents(params.get("roll") || "", params.get("dob") || "");
   } else if (path === "#/admin/upload-result" || path === "#/students/upload-result") {
     if (currentUser?.role === "Admin" && authToken) {
       root.innerHTML = renderUploadResultPage();
